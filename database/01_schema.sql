@@ -2,7 +2,7 @@
 -- 1. ENUMS (Para restricciones de estado y tipo)
 -- ============================================================
 CREATE TYPE estado_cuenta_enum AS ENUM ('PENDIENTE_ACTIVACION', 'ACTIVO', 'SUSPENDIDO', 'BLOQUEADO');
-CREATE TYPE tipo_empleado_enum AS ENUM ('EMPLEADO', 'LIDER', 'ADMIN_RRHH');
+CREATE TYPE tipo_empleado_enum AS ENUM ('EMPLEADO', 'ADMIN_RRHH');
 CREATE TYPE estado_interaccion_enum AS ENUM ('PENDIENTE', 'MATCH', 'RECHAZADO');
 CREATE TYPE tipo_publicacion_enum AS ENUM ('ANUNCIO_EMPRESA', 'POST_EMPLEADO', 'COMUNICADO_OFICIAL');
 CREATE TYPE tipo_medio_enum AS ENUM ('IMAGEN', 'VIDEO', 'DOCUMENTO');
