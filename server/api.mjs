@@ -2,6 +2,7 @@ import http from 'node:http';
 import { existsSync, readFile } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import pg from 'pg';
+import { createClient } from '@supabase/supabase-js';
 import { loadServerEnv } from './env.mjs';
 import { applySecurityHeaders, canAccessAdmin, extractBearerToken, isAllowedOrigin, isBlockedInternalPath, parseAllowedOrigins } from './security.mjs';
 
@@ -19,9 +20,7 @@ const configured = missing.length === 0;
 const databaseLoginRole = process.env.PGUSER?.split('.', 1)[0];
 
 if (databaseLoginRole && databaseLoginRole !== 'nexo_app_user') {
-  throw new Error(
-    'PGUSER debe identificar a nexo_app_user para cumplir el perfil Read-Write.',
-  );
+  throw new Error('PGUSER debe identificar a nexo_app_user para cumplir el perfil Read-Write.');
 }
 
 const pool = configured ? new Pool({
@@ -34,6 +33,15 @@ const pool = configured ? new Pool({
   max: 5,
   idleTimeoutMillis: 10_000,
 }) : null;
+const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseAdmin = process.env.SUPABASE_URL && supabaseSecretKey
+  ? createClient(process.env.SUPABASE_URL, supabaseSecretKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+  : null;
+const mediaPublicPrefix = process.env.SUPABASE_URL
+  ? `${process.env.SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/public/nexo-media/`
+  : '';
 
 function json(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -99,8 +107,11 @@ async function authenticatedProfile(request) {
   const user = await authenticatedUser(request);
   if (!user?.id) return null;
   const result = await pool.query(
-    `select empleado_id, nombre, apellido, puesto, rol, departamento_id
-       from public.empleados where empleado_id = $1 limit 1`,
+    `select e.empleado_id, e.nombre, e.apellido, e.puesto, e.rol, e.departamento_id,
+       pm.foto_url
+       from public.empleados e
+       left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
+       where e.empleado_id = $1 limit 1`,
     [user.id],
   );
   return result.rows[0] || null;
@@ -144,8 +155,11 @@ const server = http.createServer(async (request, response) => {
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const result = await pool.query(`select p.publicacion_id, p.contenido, p.tipo_publicacion,
         p.es_oficial, p.creado_en, e.empleado_id as autor_id,
-        concat(e.nombre, ' ', e.apellido) as autor, e.puesto, e.rol
+        concat(e.nombre, ' ', e.apellido) as autor, e.puesto, e.rol, pm.foto_url,
+        coalesce((select json_agg(json_build_object('url',m.url_archivo,'type',m.tipo_medio) order by m.orden)
+          from public.publicaciones_media m where m.publicacion_id=p.publicacion_id), '[]'::json) as media
         from public.publicaciones p join public.empleados e on e.empleado_id = p.autor_id
+        left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
         order by p.creado_en desc limit 50`);
       return json(response, 200, { posts: result.rows });
     }
@@ -156,7 +170,14 @@ const server = http.createServer(async (request, response) => {
       const body = await readJson(request);
       const content = cleanText(body.content, 280);
       const official = body.official === true;
+      const media = Array.isArray(body.media) ? body.media.slice(0, 4).map((item) => ({
+        url: cleanText(item?.url, 1000),
+        type: item?.type === 'VIDEO' ? 'VIDEO' : 'IMAGEN',
+      })) : [];
       if (!content) return json(response, 400, { error: 'Escribe un contenido para publicar.' });
+      if (media.some((item) => !mediaPublicPrefix || !item.url.startsWith(`${mediaPublicPrefix}${profile.empleado_id}/`))) {
+        return json(response, 400, { error: 'Uno de los archivos no pertenece a tu cuenta.' });
+      }
       if (official && !canAccessAdmin(profile.rol)) return json(response, 403, { error: 'Solo RR. HH. puede publicar comunicados.' });
       const client = await pool.connect();
       try {
@@ -167,6 +188,12 @@ const server = http.createServer(async (request, response) => {
           values ($1, $2, $3, $4)
           returning publicacion_id, contenido, tipo_publicacion, es_oficial, creado_en`,
           [profile.empleado_id, official ? 'COMUNICADO_OFICIAL' : 'POST_EMPLEADO', content, official]);
+        if (media.length) {
+          await client.query(`insert into public.publicaciones_media(publicacion_id,url_archivo,tipo_medio,orden)
+            select $1, x.url, x.type::public.tipo_medio_enum, x.ord
+            from jsonb_to_recordset($2::jsonb) as x(url text,type text,ord int)`,
+          [result.rows[0].publicacion_id, JSON.stringify(media.map((item, index) => ({ ...item, ord: index + 1 })))]);
+        }
         await client.query('commit');
         return json(response, 201, { post: result.rows[0] });
       } catch (error) { await client.query('rollback'); throw error; }
@@ -177,7 +204,7 @@ const server = http.createServer(async (request, response) => {
       const profile = await authenticatedProfile(request);
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const result = await pool.query(`select e.empleado_id, e.nombre, e.apellido, e.puesto,
-        d.nombre as departamento, coalesce(pm.biografia, '') as biografia,
+        d.nombre as departamento, coalesce(pm.biografia, '') as biografia, pm.foto_url,
         coalesce(array_agg(distinct i.nombre) filter (where i.nombre is not null), '{}') as intereses
         from public.empleados e
         join public.departamentos d on d.departamento_id = e.departamento_id
@@ -186,7 +213,7 @@ const server = http.createServer(async (request, response) => {
         left join public.intereses i on i.interes_id = pi.interes_id
         where e.empleado_id <> $1 and coalesce(pm.visibilidad_matching, true)
           and not exists (select 1 from public.interacciones_matching x where x.emisor_id = $1 and x.receptor_id = e.empleado_id)
-        group by e.empleado_id, d.nombre, pm.biografia
+        group by e.empleado_id, d.nombre, pm.biografia, pm.foto_url
         order by e.creado_en desc limit 30`, [profile.empleado_id]);
       return json(response, 200, { people: result.rows });
     }
@@ -209,13 +236,14 @@ const server = http.createServer(async (request, response) => {
       const profile = await authenticatedProfile(request);
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const result = await pool.query(`select distinct on (least(i.emisor_id::text,i.receptor_id::text), greatest(i.emisor_id::text,i.receptor_id::text))
-        s.sala_id, e.empleado_id, e.nombre, e.apellido, e.puesto, d.nombre as departamento,
+        s.sala_id, e.empleado_id, e.nombre, e.apellido, e.puesto, d.nombre as departamento, pm.foto_url,
         (select m.contenido from public.mensajes m where m.sala_id=s.sala_id order by m.enviado_en desc limit 1) as ultimo_mensaje
         from public.interacciones_matching i
         join public.salas_chat s on s.interaccion_id = least(i.interaccion_id,
           coalesce((select i2.interaccion_id from public.interacciones_matching i2 where i2.emisor_id=i.receptor_id and i2.receptor_id=i.emisor_id limit 1), i.interaccion_id))
         join public.empleados e on e.empleado_id = case when i.emisor_id=$1 then i.receptor_id else i.emisor_id end
         join public.departamentos d on d.departamento_id=e.departamento_id
+        left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
         where $1 in (i.emisor_id,i.receptor_id) and i.estado='MATCH'
         order by least(i.emisor_id::text,i.receptor_id::text), greatest(i.emisor_id::text,i.receptor_id::text), s.sala_id`, [profile.empleado_id]);
       return json(response, 200, { connections: result.rows });
@@ -256,7 +284,7 @@ const server = http.createServer(async (request, response) => {
       const [catalog, selected, matching] = await Promise.all([
         pool.query('select interes_id, nombre, categoria from public.intereses order by categoria,nombre'),
         pool.query(`select pi.interes_id from public.perfil_intereses pi join public.perfiles_matching pm on pm.perfil_id=pi.perfil_id where pm.empleado_id=$1`, [profile.empleado_id]),
-        pool.query('select biografia, visibilidad_matching from public.perfiles_matching where empleado_id=$1', [profile.empleado_id]),
+        pool.query('select biografia, visibilidad_matching, foto_url from public.perfiles_matching where empleado_id=$1', [profile.empleado_id]),
       ]);
       return json(response, 200, { interests: catalog.rows, selected: selected.rows.map((x) => x.interes_id), matching: matching.rows[0] });
     }
@@ -266,12 +294,17 @@ const server = http.createServer(async (request, response) => {
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const body = await readJson(request);
       const biography = cleanText(body.biography, 500);
+      const photoUrl = body.photoUrl === null ? null : cleanText(body.photoUrl, 1000);
+      if (photoUrl && (!mediaPublicPrefix || !photoUrl.startsWith(`${mediaPublicPrefix}${profile.empleado_id}/avatar/`))) {
+        return json(response, 400, { error: 'La foto de perfil no pertenece a tu cuenta.' });
+      }
       const ids = Array.isArray(body.interestIds) ? [...new Set(body.interestIds.map(Number).filter(Number.isInteger))].slice(0, 10) : [];
       const client = await pool.connect();
       try {
         await client.query('begin');
-        const matching = await client.query(`update public.perfiles_matching set biografia=$2, visibilidad_matching=$3, actualizado_en=now()
-          where empleado_id=$1 returning perfil_id`, [profile.empleado_id, biography, body.visible !== false]);
+        const matching = await client.query(`update public.perfiles_matching
+          set biografia=$2, visibilidad_matching=$3, foto_url=coalesce($4,foto_url), actualizado_en=now()
+          where empleado_id=$1 returning perfil_id`, [profile.empleado_id, biography, body.visible !== false, photoUrl]);
         const matchingId = matching.rows[0]?.perfil_id;
         if (matchingId) {
           await client.query('delete from public.perfil_intereses where perfil_id=$1', [matchingId]);
@@ -281,6 +314,26 @@ const server = http.createServer(async (request, response) => {
         await client.query('commit');
       } catch (error) { await client.query('rollback'); throw error; }
       finally { client.release(); }
+      return json(response, 200, { ok: true });
+    }
+
+    if (request.method === 'DELETE' && pathname === '/api/account') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
+      if (!supabaseAdmin) return json(response, 503, { error: 'Falta configurar SUPABASE_SECRET_KEY en el servidor.' });
+      const body = await readJson(request);
+      if (body.confirmation !== 'ELIMINAR') return json(response, 400, { error: 'Escribe ELIMINAR para confirmar.' });
+      const files = await pool.query(`select url_archivo as url from public.publicaciones_media m
+        join public.publicaciones p using(publicacion_id) where p.autor_id=$1
+        union select foto_url from public.perfiles_matching where empleado_id=$1 and foto_url is not null`, [profile.empleado_id]);
+      const paths = files.rows.map(({ url }) => String(url).split('/nexo-media/')[1]).filter(Boolean).map(decodeURIComponent);
+      if (paths.length) {
+        const { error: storageError } = await supabaseAdmin.storage.from('nexo-media').remove(paths);
+        if (storageError) throw storageError;
+      }
+      const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(profile.empleado_id);
+      if (authError) throw authError;
+      await pool.query('delete from public.usuarios_auth where usuario_id=$1', [profile.empleado_id]);
       return json(response, 200, { ok: true });
     }
 
