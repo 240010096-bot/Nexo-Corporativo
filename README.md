@@ -109,13 +109,15 @@ Scripts auxiliares:
 - `database/04_role_tests.sql`: evidencia de aislamiento de privilegios.
 - `database/05_allow_any_email_domain.sql`: migración opcional para instalaciones antiguas.
 - `database/07_business_rule_tests.sql`: pruebas transaccionales de reglas de negocio.
+- `database/09_profile_media_and_account.sql`: fotografías, archivos multimedia y eliminación de cuentas.
+- `database/10_remove_leader_role.sql`: convierte líderes existentes en empleados y deja únicamente los roles funcionales `EMPLEADO` y `ADMIN_RRHH`.
 
 Las contraseñas de `nexo_auditor`, `nexo_app_user` y `nexo_dba` se asignan de manera privada y nunca se guardan en GitHub.
 
 ## Rutas de la aplicación
 
 - `/`: registro, login y recuperación de contraseña.
-- `/app`: feed, perfil, intereses, descubrimiento, conexiones y chat para `EMPLEADO` y `LIDER`.
+- `/app`: feed, perfil, intereses, descubrimiento, conexiones y chat para `EMPLEADO`.
 - `/admin`: reportes, empleados, roles y comunicados para `ADMIN_RRHH`.
 
 El inventario completo de endpoints y su autorización está documentado en `AGENTS.md`.
@@ -127,7 +129,6 @@ Crear y confirmar tres cuentas antes de la evaluación. Sus contraseñas deben e
 | Perfil | Correo | Permisos esperados |
 |---|---|---|
 | `EMPLEADO` | Pendiente | Feed, perfil, matching, conexiones y chat |
-| `LIDER` | Pendiente | Funciones operativas de `/app` |
 | `ADMIN_RRHH` | Pendiente | `/admin`, reportes, roles y comunicados |
 
 ## Verificación
