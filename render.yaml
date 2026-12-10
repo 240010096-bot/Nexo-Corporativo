@@ -14,7 +14,7 @@ services:
       - key: PGSSLMODE
         value: require
       - key: PGUSER
-        value: nexo_app_user
+        sync: false
       - key: VITE_SUPABASE_URL
         sync: false
       - key: VITE_SUPABASE_ANON_KEY
