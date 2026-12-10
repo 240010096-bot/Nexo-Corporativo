@@ -355,7 +355,7 @@ const server = http.createServer(async (request, response) => {
       const body = await readJson(request);
       const employeeId = cleanText(body.employeeId, 50);
       const role = cleanText(body.role, 20);
-      if (!['EMPLEADO','LIDER','ADMIN_RRHH'].includes(role)) return json(response, 400, { error: 'Rol inválido.' });
+      if (!['EMPLEADO','ADMIN_RRHH'].includes(role)) return json(response, 400, { error: 'Rol inválido.' });
       if (employeeId === profile.empleado_id && role !== 'ADMIN_RRHH') return json(response, 400, { error: 'No puedes retirar tu propio acceso administrativo.' });
       const result = await pool.query('update public.empleados set rol=$2 where empleado_id=$1 returning empleado_id,rol', [employeeId, role]);
       if (!result.rowCount) return json(response, 404, { error: 'Empleado no encontrado.' });
