@@ -8,7 +8,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 22
       - key: API_HOST
         value: 0.0.0.0
       - key: PGSSLMODE
