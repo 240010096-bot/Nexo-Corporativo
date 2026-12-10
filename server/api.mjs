@@ -19,7 +19,9 @@ const configured = missing.length === 0;
 const databaseLoginRole = process.env.PGUSER?.split('.', 1)[0];
 
 if (databaseLoginRole && databaseLoginRole !== 'nexo_app_user') {
-  throw new Error('PGUSER debe identificar a nexo_app_user para cumplir el perfil Read-Write.');
+  throw new Error(
+    'PGUSER debe identificar a nexo_app_user para cumplir el perfil Read-Write.',
+  );
 }
 
 const pool = configured ? new Pool({
