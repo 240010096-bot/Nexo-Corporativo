@@ -10,6 +10,7 @@ export type EmployeeProfile = {
   puesto: string;
   rol: AppRole;
   departamento_id: number;
+  foto_url: string | null;
 };
 
 type AuthContextValue = {
