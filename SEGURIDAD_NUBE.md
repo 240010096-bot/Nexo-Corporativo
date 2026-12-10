@@ -85,7 +85,6 @@ El Pooler utiliza el sufijo para identificar el proyecto, pero PostgreSQL conser
 | Rol | Acceso permitido |
 |---|---|
 | `EMPLEADO` | Feed, perfil, intereses, descubrimiento, conexiones y chat |
-| `LIDER` | Funciones operativas de `/app` |
 | `ADMIN_RRHH` | Dashboard, empleados, roles y comunicados oficiales |
 
 Los roles funcionales no son usuarios PostgreSQL. La API consulta el rol del perfil después de validar el token y vuelve a comprobarlo en cada endpoint administrativo.
@@ -222,7 +221,7 @@ Las pruebas actuales validan tokens Bearer, autorización administrativa, reducc
 - [ ] Confirmar que no hay contraseñas en el historial de commits.
 - [ ] Verificar HTTPS y `/api/health`.
 - [ ] Probar `/.env` y `/.git/config`.
-- [ ] Probar sesión de `EMPLEADO`, `LIDER` y `ADMIN_RRHH`.
+- [ ] Probar sesión de `EMPLEADO` y `ADMIN_RRHH`.
 - [ ] Demostrar rechazo de acceso administrativo para un empleado.
 - [ ] Demostrar protección de una sala ajena.
 - [ ] Ejecutar `npm run check`.
