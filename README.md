@@ -1,5 +1,11 @@
 # Nexo Corporativo
 
+## Multimedia y perfil
+
+La aplicación permite guardar una fotografía de perfil, publicar imágenes, GIF y videos, y eliminar permanentemente la cuenta. Antes de desplegar esta versión, ejecuta `database/09_profile_media_and_account.sql` en el SQL Editor de Supabase con la cuenta propietaria del proyecto.
+
+La eliminación de cuentas requiere agregar `SUPABASE_SECRET_KEY` únicamente en las variables privadas de Render. Debe contener la llave `sb_secret_...` de Supabase. El nombre anterior `SUPABASE_SERVICE_ROLE_KEY` continúa admitido por compatibilidad. Nunca uses esas llaves con el prefijo `VITE_`, ni las publiques en GitHub.
+
 Aplicación web social corporativa que permite publicar información, descubrir compañeros por intereses, generar conexiones por aceptación mutua, conversar mediante chat y distribuir comunicados oficiales. El proyecto utiliza una base de datos PostgreSQL relacional en Supabase y está desplegado como aplicación web en Render.
 
 ## Estado y alcance
