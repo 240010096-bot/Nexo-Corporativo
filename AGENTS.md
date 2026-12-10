@@ -34,7 +34,7 @@ Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe le
 4. El frontend envía el access token como `Bearer` a `GET /api/profile`.
 5. La API consulta `/auth/v1/user` de Supabase para validar el token.
 6. La API recupera exclusivamente el perfil asociado al UUID autenticado.
-7. `ADMIN_RRHH` se dirige a `/admin`; `EMPLEADO` y `LIDER` a `/app`.
+7. `ADMIN_RRHH` se dirige a `/admin`; `EMPLEADO` se dirige a `/app`.
 
 ## Flujo social
 
@@ -52,7 +52,7 @@ Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe le
 | Ruta | Acceso | Resultado |
 |---|---|---|
 | `/` | Público | Registro, login y recuperación |
-| `/app` | `EMPLEADO` o `LIDER` | Feed, perfil, matching, conexiones y chat |
+| `/app` | `EMPLEADO` | Feed, perfil, matching, conexiones y chat |
 | `/admin` | `ADMIN_RRHH` | Dashboard y administración corporativa |
 
 ### API autenticada
@@ -84,7 +84,6 @@ Todas las operaciones de escritura usan parámetros SQL. Los UUID de propiedad s
 | Rol | Acceso |
 |---|---|
 | `EMPLEADO` | Feed, perfil, intereses, descubrimiento, conexiones y chat |
-| `LIDER` | Mismos módulos operativos de `/app`; perfil diferenciado para reglas futuras |
 | `ADMIN_RRHH` | `/admin`, dashboard, administración de roles y comunicados oficiales |
 
 ### Roles PostgreSQL
