@@ -1,36 +1,55 @@
 # Nexo Corporativo
 
-Aplicación web social interna que conecta empleados por intereses, facilita publicaciones y comunicados y propone conexiones personales dentro de una empresa. Es un proyecto académico de Bases de Datos en la Nube construido sobre PostgreSQL y Supabase.
+Aplicación web social corporativa que permite publicar información, descubrir compañeros por intereses, generar conexiones por aceptación mutua, conversar mediante chat y distribuir comunicados oficiales. El proyecto utiliza una base de datos PostgreSQL relacional en Supabase y está desplegado como aplicación web en Render.
 
 ## Estado y alcance
 
-- Funcional: registro, confirmación por correo, inicio y cierre de sesión, recuperación de contraseña, aprovisionamiento del perfil, consulta del rol y separación entre `/app` y `/admin`.
-- Base de datos: esquema relacional, llaves foráneas, restricciones, RLS y roles PostgreSQL de lectura, lectura/escritura y administración.
-- Dashboard administrativo conectado a datos reales: resumen, departamentos, histórico semanal, actividad reciente, matching y exportación CSV.
-- El feed y descubrimiento del empleado conservan contenido demostrativo; no forman parte de los reportes evaluables hasta completar sus formularios de escritura.
+La versión actual incluye:
+
+- Registro, confirmación de correo, inicio de sesión, cierre de sesión y recuperación de contraseña mediante Supabase Auth.
+- Aprovisionamiento automático del empleado, perfil de matching y rol inicial `EMPLEADO`.
+- Feed corporativo y creación de publicaciones persistentes.
+- Perfil editable con biografía, visibilidad e intereses.
+- Descubrimiento de empleados registrados y registro de interés o rechazo.
+- Creación automática de un `MATCH` y una sala cuando dos empleados se aceptan.
+- Listado de conexiones y chat privado entre participantes de un match.
+- Panel `ADMIN_RRHH` con indicadores, históricos, distribución por departamentos y exportación CSV.
+- Administración de roles de aplicación y creación de comunicados oficiales.
+- Roles PostgreSQL independientes para solo lectura, lectura/escritura y administración del esquema.
 
 ## Tecnologías
 
-React 18, TypeScript, Vite, Node.js, Supabase Auth, PostgreSQL, Row Level Security y DBeaver.
+| Capa | Tecnología |
+|---|---|
+| Frontend | React 18, TypeScript y Vite |
+| Backend/API | Node.js y `pg` |
+| Autenticación | Supabase Auth |
+| Base de datos | PostgreSQL en Supabase |
+| Seguridad | RLS, RBAC, consultas parametrizadas, TLS, HTTPS y CORS |
+| Despliegue | Render |
+| Administración de BD | Supabase SQL Editor y DBeaver |
 
 ## Integrantes
 
-Completar antes de entregar:
+Completar antes de la entrega:
 
-- Integrante 1 — carrera
-- Integrante 2 — carrera
-- Integrante 3 — carrera
-- Integrante 4 — carrera
-- Integrante 5 — carrera
+- Integrante 1 — matrícula — carrera
+- Integrante 2 — matrícula — carrera
+- Integrante 3 — matrícula — carrera
+- Integrante 4 — matrícula — carrera
+- Integrante 5 — matrícula — carrera
 
 ## Enlaces de entrega
 
-- Aplicación desplegada: **pendiente de agregar URL pública**
-- Repositorio GitHub: **pendiente de agregar URL**
+- Aplicación en producción: https://nexo-corporativo-kalp.onrender.com
+- Repositorio GitHub: https://github.com/240010096-bot/Nexo-Corporativo
+- Diagnóstico de la API: https://nexo-corporativo-kalp.onrender.com/api/health
+
+El plan gratuito de Render puede presentar un arranque en frío de aproximadamente 30 a 60 segundos después de un periodo sin actividad.
 
 ## Instalación local
 
-Requisitos: Node.js 20 LTS o superior y acceso al proyecto de Supabase.
+Requisitos: Node.js 20 LTS o superior, proyecto de Supabase configurado y scripts SQL aplicados.
 
 ```bash
 npm install
@@ -38,72 +57,99 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Configura las variables públicas en `.env.local` y las credenciales PostgreSQL privadas en `.env.server.local`. Nunca uses el usuario `postgres`, `nexo_dba` ni una clave `service_role` en el navegador.
-
-En Windows, si el comando conjunto presenta problemas, utiliza dos terminales:
+En Windows pueden utilizarse dos terminales:
 
 ```powershell
 npm run dev:api
 npm run dev:web
 ```
 
-La interfaz queda disponible normalmente en `http://localhost:5174` y la API en `http://127.0.0.1:8787`.
+La interfaz se sirve normalmente en `http://localhost:5174` y la API en `http://127.0.0.1:8787`.
 
 ## Variables de entorno
 
-Consulta `.env.example`, que contiene únicamente nombres vacíos. Las variables `VITE_*` son públicas; `PGPASSWORD` es privada y solo puede existir en el servidor.
+`.env.example` contiene exclusivamente los nombres de las variables. Los valores reales se configuran en archivos locales ignorados por Git o en Render.
 
-## Base de datos
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+PGHOST=
+PGPORT=
+PGDATABASE=
+PGUSER=
+PGPASSWORD=
+PGSSLMODE=
+API_HOST=
+API_PORT=
+ALLOWED_ORIGINS=
+```
 
-Ejecuta los scripts con una conexión administrativa y en este orden:
+Las variables `VITE_*` son públicas. `PGPASSWORD` y las credenciales PostgreSQL solo pueden existir en el servidor. La API debe conectarse como `nexo_app_user`; con el Session Pooler el valor tiene el formato `nexo_app_user.<project-ref>`.
 
-1. `database/01_schema.sql`
-2. `database/02_auth_and_rls.sql`
-3. `database/03_roles_and_permissions.sql`
-4. `database/04_role_tests.sql` para evidencias
-5. `database/05_allow_any_email_domain.sql` solo si se migra una instalación anterior
-6. `database/06_cloud_features_seed_and_rls.sql` para RLS social, matches, índices, reportes y semillas
-7. `database/07_business_rule_tests.sql` para evidencias transaccionales
+## Preparación de la base de datos
 
-Asigna las contraseñas de los roles de forma privada. No las guardes en Git.
+Para una instalación nueva, ejecutar con una conexión administrativa:
 
-## Rutas y cuentas de prueba
+1. `database/01_schema.sql`: enums, tablas, llaves y restricciones.
+2. `database/02_auth_and_rls.sql`: integración con Supabase Auth, aprovisionamiento y RLS base.
+3. `database/03_roles_and_permissions.sql`: roles PostgreSQL y principio de mínimo privilegio.
+4. `database/06_cloud_features_seed_and_rls.sql`: triggers de match y comunicados, índices, políticas sociales y datos semilla.
+5. `database/08_functional_api_policies.sql`: políticas para los módulos funcionales consumidos por la API privada.
 
-- `/`: autenticación y registro.
-- `/app`: experiencia del empleado o líder.
-- `/admin`: panel exclusivo de `ADMIN_RRHH`.
+Scripts auxiliares:
 
-Antes de entregar, crea cuentas de demostración en Supabase Auth y completa sin publicar contraseñas de infraestructura:
+- `database/04_role_tests.sql`: evidencia de aislamiento de privilegios.
+- `database/05_allow_any_email_domain.sql`: migración opcional para instalaciones antiguas.
+- `database/07_business_rule_tests.sql`: pruebas transaccionales de reglas de negocio.
 
-| Perfil | Correo | Contraseña de demostración |
+Las contraseñas de `nexo_auditor`, `nexo_app_user` y `nexo_dba` se asignan de manera privada y nunca se guardan en GitHub.
+
+## Rutas de la aplicación
+
+- `/`: registro, login y recuperación de contraseña.
+- `/app`: feed, perfil, intereses, descubrimiento, conexiones y chat para `EMPLEADO` y `LIDER`.
+- `/admin`: reportes, empleados, roles y comunicados para `ADMIN_RRHH`.
+
+El inventario completo de endpoints y su autorización está documentado en `AGENTS.md`.
+
+## Cuentas de prueba
+
+Crear y confirmar tres cuentas antes de la evaluación. Sus contraseñas deben entregarse en una ficha privada, no en el repositorio.
+
+| Perfil | Correo | Permisos esperados |
 |---|---|---|
-| Empleado | Pendiente | Entregar por canal privado |
-| Administrador RR. HH. | Pendiente | Entregar por canal privado |
+| `EMPLEADO` | Pendiente | Feed, perfil, matching, conexiones y chat |
+| `LIDER` | Pendiente | Funciones operativas de `/app` |
+| `ADMIN_RRHH` | Pendiente | `/admin`, reportes, roles y comunicados |
 
 ## Verificación
 
 ```bash
 npm test
 npm run build
-# o ambas:
 npm run check
 ```
 
-La evidencia manual de permisos PostgreSQL se obtiene con `database/04_role_tests.sql` desde las conexiones `nexo_auditor`, `nexo_app_user` y `nexo_dba`.
+También deben comprobarse:
+
+- `/api/health` responde con `databaseRole: nexo_app_user`.
+- `/.env` y `/.git/config` responden `403` o `404`.
+- Un empleado no puede acceder a endpoints administrativos.
+- Solo participantes de un match pueden consultar y enviar mensajes.
+- `database/04_role_tests.sql` demuestra las diferencias entre los tres perfiles PostgreSQL.
 
 ## Despliegue en Render
 
-El repositorio incluye `render.yaml`. En Render selecciona **New Blueprint**, conecta GitHub y carga las variables indicadas en `.env.example`. Render ejecutará `npm ci && npm run build` y después `npm start`, sirviendo frontend y API desde el mismo dominio HTTPS. Configura `ALLOWED_ORIGINS` con esa URL y agrégala en Supabase Authentication → URL Configuration.
-
-Después verifica que `/api/health` responda correctamente y que `/.env` y `/.git/config` devuelvan 404.
+`render.yaml` configura la construcción con `npm ci && npm run build`, el inicio con `npm start` y el diagnóstico en `/api/health`. Las variables reales se cargan en **Render → Environment**. `ALLOWED_ORIGINS` debe coincidir exactamente con la URL HTTPS y la misma dirección debe configurarse en **Supabase Authentication → URL Configuration**.
 
 ## Documentación viva
 
-- `AGENTS.md`: arquitectura, esquema, rutas y componentes.
-- `REGLAS_NEGOCIO.md`: reglas funcionales verificables.
-- `SEGURIDAD_NUBE.md`: controles, riesgos y evidencias.
-- `.agent/skills/`: procedimientos para mantener el proyecto con agentes de IA.
+- `AGENTS.md`: arquitectura, rutas, roles y modelo de datos.
+- `REGLAS_NEGOCIO.md`: reglas numeradas y trazabilidad.
+- `SEGURIDAD_NUBE.md`: controles y evidencias de seguridad.
+- `REPORTE_EVALUACION.md`: matriz de preparación para la evaluación.
+- `.agent/skills/`: seis procedimientos requeridos para agentes de codificación IA.
 
-## Uso de agentes de IA
-
-Antes de cambiar el esquema, backend o reglas, el agente debe leer `AGENTS.md` y `REGLAS_NEGOCIO.md`, aplicar las skills relevantes y actualizar la documentación afectada en el mismo cambio.
+Todo cambio de esquema, endpoint, rol o regla debe actualizar el código, las pruebas y estos documentos en el mismo cambio.
