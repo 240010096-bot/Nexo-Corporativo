@@ -1,4 +1,4 @@
-const APP_ROLES = new Set(['EMPLEADO', 'LIDER', 'ADMIN_RRHH']);
+const APP_ROLES = new Set(['EMPLEADO', 'ADMIN_RRHH']);
 
 export function extractBearerToken(authorization = '') {
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization.trim());
