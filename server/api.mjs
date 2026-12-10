@@ -16,8 +16,12 @@ const required = ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PGHOST', 'PGDATAB
 const missing = required.filter((key) => !process.env[key]);
 const configured = missing.length === 0;
 
-if (process.env.PGUSER && process.env.PGUSER !== 'nexo_app_user') {
-  throw new Error('PGUSER debe ser nexo_app_user para cumplir el perfil Read-Write.');
+const databaseLoginRole = process.env.PGUSER?.split('.', 1)[0];
+
+if (databaseLoginRole && databaseLoginRole !== 'nexo_app_user') {
+  throw new Error(
+    'PGUSER debe identificar a nexo_app_user para cumplir el perfil Read-Write.',
+  );
 }
 
 const pool = configured ? new Pool({
