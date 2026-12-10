@@ -8,7 +8,7 @@ Nexo Corporativo busca mejorar la integración y comunicación interna conectand
 
 - Cuenta: `PENDIENTE_ACTIVACION`, `ACTIVO`, `SUSPENDIDO`, `BLOQUEADO`.
 - Interacción: `PENDIENTE`, `MATCH`, `RECHAZADO`.
-- Rol: `EMPLEADO`, `LIDER`, `ADMIN_RRHH`.
+- Rol: `EMPLEADO` o `ADMIN_RRHH`.
 - Publicación: `ANUNCIO_EMPRESA`, `POST_EMPLEADO`, `COMUNICADO_OFICIAL`.
 - Medio: `IMAGEN`, `VIDEO`, `DOCUMENTO`.
 
