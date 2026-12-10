@@ -2,7 +2,7 @@ import { createContext, ReactNode, useContext, useEffect, useMemo, useState } fr
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
-export type AppRole = 'EMPLEADO' | 'LIDER' | 'ADMIN_RRHH';
+export type AppRole = 'EMPLEADO' | 'ADMIN_RRHH';
 export type EmployeeProfile = {
   empleado_id: string;
   nombre: string;
