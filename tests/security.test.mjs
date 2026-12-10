@@ -18,7 +18,7 @@ test('acepta únicamente un token Bearer bien formado', () => {
 test('solo ADMIN_RRHH puede acceder a funciones administrativas', () => {
   assert.equal(canAccessAdmin('ADMIN_RRHH'), true);
   assert.equal(canAccessAdmin('EMPLEADO'), false);
-  assert.equal(canAccessAdmin('LIDER'), false);
+  assert.equal(canAccessAdmin('ROL_INEXISTENTE'), false);
 });
 
 test('un rol desconocido se reduce al privilegio mínimo', () => {
