@@ -1,51 +1,103 @@
 # Arquitectura técnica de Nexo Corporativo
 
-Documento vivo para personas y agentes que modifican el repositorio. Leer junto con `REGLAS_NEGOCIO.md` antes de cambiar base de datos, autenticación, API o permisos.
+Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe leerse junto con `REGLAS_NEGOCIO.md` y `SEGURIDAD_NUBE.md` antes de cambiar autenticación, base de datos, API, roles o despliegue.
 
 ## Stack
 
 | Capa | Tecnología | Responsabilidad |
 |---|---|---|
-| Frontend | React 18, TypeScript, Vite | Login, interfaz de empleado y panel RR. HH. |
+| Frontend | React 18, TypeScript, Vite | Login, experiencia social y panel RR. HH. |
 | Autenticación | Supabase Auth | Cuentas, sesiones, confirmación y recuperación |
-| API privada | Node.js `http`, `pg` | Validar JWT con Supabase y consultar PostgreSQL como `nexo_app_user` |
-| Datos | PostgreSQL en Supabase | Modelo relacional, restricciones y permisos |
-| Seguridad | RLS, roles PostgreSQL, TLS, CORS | Mínimo privilegio y aislamiento de datos |
+| API privada | Node.js `http`, `pg` | Validación de JWT, reglas del servidor y consultas parametrizadas |
+| Datos | PostgreSQL en Supabase | Modelo relacional, restricciones, triggers, RLS y reportes |
+| Seguridad | RBAC, RLS, TLS, HTTPS, CORS | Mínimo privilegio y aislamiento de recursos |
+| Hosting | Render | Construcción y ejecución del frontend y API bajo un dominio |
+
+## Componentes principales
+
+| Archivo | Función |
+|---|---|
+| `src/app/social/LoginScreen.tsx` | Registro, login y recuperación de contraseña |
+| `src/app/auth/AuthContext.tsx` | Sesión, perfil autenticado y cierre de sesión |
+| `src/app/auth/ProtectedRoute.tsx` | Protección de `/app` y `/admin` por sesión y rol |
+| `src/app/social/EmployeeScreen.tsx` | Feed, perfil, matching, conexiones y chat |
+| `src/app/social/AdminScreen.tsx` | Dashboard, empleados, roles, comunicados y CSV |
+| `server/api.mjs` | API autenticada y acceso PostgreSQL Read-Write |
+| `server/security.mjs` | Bearer token, RBAC, CORS, cabeceras y bloqueo de rutas internas |
+| `database/*.sql` | Esquema, seguridad, roles, semillas y pruebas |
 
 ## Flujo de autenticación
 
-1. El navegador autentica mediante Supabase Auth con la clave pública.
-2. El trigger `handle_new_nexo_user` crea `usuarios_auth`, `empleados` y `perfiles_matching`.
-3. El frontend envía el access token a `GET /api/profile`.
-4. La API verifica el token en Supabase y consulta el perfil usando una consulta parametrizada.
-5. `ADMIN_RRHH` entra a `/admin`; los demás roles entran a `/app`.
+1. El navegador autentica con Supabase Auth mediante la clave pública.
+2. `handle_new_nexo_user()` crea `usuarios_auth`, `empleados` y `perfiles_matching`.
+3. La cuenta inicia con el rol `EMPLEADO` y departamento `Sin asignar`.
+4. El frontend envía el access token como `Bearer` a `GET /api/profile`.
+5. La API consulta `/auth/v1/user` de Supabase para validar el token.
+6. La API recupera exclusivamente el perfil asociado al UUID autenticado.
+7. `ADMIN_RRHH` se dirige a `/admin`; `EMPLEADO` y `LIDER` a `/app`.
 
-## Rutas
+## Flujo social
 
-| Método/ruta | Acceso | Resultado |
+1. El empleado completa biografía, visibilidad e intereses.
+2. `GET /api/discover` devuelve perfiles visibles no evaluados por el usuario.
+3. `POST /api/matches` registra interés o rechazo usando el UUID autenticado como emisor.
+4. `resolve_nexo_match()` detecta likes recíprocos, cambia ambas interacciones a `MATCH` y crea una sala única.
+5. `GET /api/connections` devuelve exclusivamente matches del usuario.
+6. Las rutas de mensajes verifican en el servidor que el usuario pertenezca a la sala antes de leer o escribir.
+
+## Inventario de rutas
+
+### Rutas web
+
+| Ruta | Acceso | Resultado |
 |---|---|---|
-| `GET /api/health` | Diagnóstico | Estado de la API y rol PostgreSQL efectivo |
-| `GET /api/profile` | Bearer token válido | Perfil del UUID autenticado |
-| `GET /api/reports/dashboard` | `ADMIN_RRHH` | Cinco conjuntos de datos reales para dashboard y exportación |
-| `/` | Público | Login, registro y recuperación |
-| `/app` | Sesión válida | Interfaz de empleado/líder |
-| `/admin` | `ADMIN_RRHH` | Panel administrativo |
+| `/` | Público | Registro, login y recuperación |
+| `/app` | `EMPLEADO` o `LIDER` | Feed, perfil, matching, conexiones y chat |
+| `/admin` | `ADMIN_RRHH` | Dashboard y administración corporativa |
+
+### API autenticada
+
+| Método y ruta | Acceso | Operación |
+|---|---|---|
+| `GET /api/health` | Diagnóstico | Conectividad y rol PostgreSQL efectivo |
+| `GET /api/profile` | Sesión | Perfil del UUID autenticado |
+| `PATCH /api/profile` | Sesión | Biografía, visibilidad e intereses propios |
+| `GET /api/feed` | Sesión | Publicaciones corporativas reales |
+| `POST /api/posts` | Sesión | Publicación propia; oficial solo para RR. HH. |
+| `GET /api/discover` | Sesión | Perfiles visibles no evaluados |
+| `POST /api/matches` | Sesión | Like o rechazo emitido por el usuario actual |
+| `GET /api/connections` | Sesión | Matches confirmados y salas asociadas |
+| `GET /api/messages?room=<id>` | Participante | Historial de una sala autorizada |
+| `POST /api/messages` | Participante | Mensaje en una sala autorizada |
+| `GET /api/interests` | Sesión | Catálogo y selección del perfil propio |
+| `GET /api/reports/dashboard` | `ADMIN_RRHH` | Indicadores, históricos y datos para CSV |
+| `GET /api/admin/employees` | `ADMIN_RRHH` | Usuarios, perfiles y roles |
+| `PATCH /api/admin/employees` | `ADMIN_RRHH` | Cambio controlado de rol de aplicación |
+| `DELETE /api/admin/posts/:id` | `ADMIN_RRHH` | Eliminación administrativa de publicación |
+
+Todas las operaciones de escritura usan parámetros SQL. Los UUID de propiedad se obtienen del token validado, no de valores confiados al navegador.
 
 ## Roles
 
-| Rol de aplicación | Acceso actual |
+### Roles de aplicación
+
+| Rol | Acceso |
 |---|---|
-| `EMPLEADO` | `/app` |
-| `LIDER` | `/app`; reservado para ampliación |
-| `ADMIN_RRHH` | `/admin` |
+| `EMPLEADO` | Feed, perfil, intereses, descubrimiento, conexiones y chat |
+| `LIDER` | Mismos módulos operativos de `/app`; perfil diferenciado para reglas futuras |
+| `ADMIN_RRHH` | `/admin`, dashboard, administración de roles y comunicados oficiales |
 
-| Rol PostgreSQL | Usuario | Privilegios |
+### Roles PostgreSQL
+
+| Perfil | Usuario de conexión | Privilegios |
 |---|---|---|
-| `nexo_read_only` | `nexo_auditor` | `SELECT` |
-| `nexo_read_write` | `nexo_app_user` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
-| `nexo_full_admin` | `nexo_dba` | DML y DDL en `public` |
+| `nexo_read_only` | `nexo_auditor` | `SELECT` para auditoría y reportes |
+| `nexo_read_write` | `nexo_app_user` | `SELECT`, `INSERT`, `UPDATE` y `DELETE` sin DDL |
+| `nexo_full_admin` | `nexo_dba` | DML, DDL y propiedad de objetos de `public` |
 
-Los roles de aplicación controlan funciones de la interfaz. Los roles PostgreSQL controlan acciones directas sobre la base de datos; no son cuentas para iniciar sesión en la app.
+La aplicación desplegada se conecta únicamente como `nexo_app_user`. Con Supavisor, `PGUSER` usa el formato `nexo_app_user.<project-ref>`, pero PostgreSQL reporta `current_user = nexo_app_user`.
+
+Los roles de aplicación determinan acciones funcionales. Los roles PostgreSQL controlan acceso técnico a la base de datos y no sirven para iniciar sesión en la interfaz.
 
 ## Diagrama entidad-relación
 
@@ -77,12 +129,43 @@ erDiagram
   MENSAJES { bigint mensaje_id PK bigint sala_id FK uuid emisor_id FK text contenido boolean leido }
 ```
 
+## Scripts de base de datos
+
+| Script | Responsabilidad |
+|---|---|
+| `01_schema.sql` | Modelo relacional y restricciones |
+| `02_auth_and_rls.sql` | Supabase Auth, perfil automático y RLS base |
+| `03_roles_and_permissions.sql` | Tres perfiles PostgreSQL y privilegios |
+| `04_role_tests.sql` | Pruebas de aislamiento de privilegios |
+| `05_allow_any_email_domain.sql` | Migración opcional de dominio de correo |
+| `06_cloud_features_seed_and_rls.sql` | Match recíproco, comunicados, RLS social y semillas |
+| `07_business_rule_tests.sql` | Pruebas SQL transaccionales |
+| `08_functional_api_policies.sql` | Políticas del rol técnico para módulos funcionales |
+
+## Reportes y flujos evaluables
+
+1. Indicadores de empleados, publicaciones, matches y mensajes.
+2. Distribución de empleados por departamento.
+3. Histórico de publicaciones de siete días.
+4. Actividad reciente con autor y fecha.
+5. Estados de las interacciones de matching.
+6. Exportación CSV.
+7. Búsqueda dinámica del feed.
+8. Administración de empleados y roles.
+
 ## Estado de implementación
 
-Autenticación, aprovisionamiento, perfil, redirección por rol y dashboard administrativo están conectados a Supabase/PostgreSQL. El dashboard consulta resumen, departamentos, histórico de publicaciones, actividad reciente y estados de matching. Feed y descubrimiento del empleado todavía presentan contenido demostrativo y no se contabilizan como reportes funcionales.
+La autenticación, feed, publicaciones, perfil, intereses, descubrimiento, matching, conexiones, chat, dashboard, administración de roles, comunicados y exportación están conectados con Supabase/PostgreSQL. No deben introducirse datos estáticos para reemplazar respuestas de la base de datos.
 
 ## Skills activas
 
-`security-best-practices`, `database-design`, `architecture-sync`, `understand-anything`, `automated-testing` y `deployment-hardening` se encuentran en `.agent/skills/`.
+La carpeta `.agent/skills/` contiene:
+
+- `security-best-practices`
+- `database-design`
+- `architecture-sync`
+- `understand-anything`
+- `automated-testing`
+- `deployment-hardening`
 
 Todo cambio de tabla, enum, relación, ruta, rol o endpoint debe actualizar este archivo, las reglas afectadas y sus pruebas dentro del mismo cambio.
