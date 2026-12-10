@@ -13,7 +13,7 @@ type DashboardReport = {
   generatedAt: string;
 };
 type AdminTab = 'reports' | 'employees' | 'communications';
-type Employee = { empleado_id:string; nombre:string; apellido:string; email:string; puesto:string; rol:'EMPLEADO'|'LIDER'|'ADMIN_RRHH'; departamento:string; estado:string };
+type Employee = { empleado_id:string; nombre:string; apellido:string; email:string; puesto:string; rol:'EMPLEADO'|'ADMIN_RRHH'; departamento:string; estado:string };
 
 export function AdminScreen() {
   const { profile, session } = useAuth();
@@ -130,7 +130,7 @@ export function AdminScreen() {
           <article className="quick-card"><div className="card-heading"><div><h3>4. Estados de matching</h3><p>Estadística de conexiones</p></div></div>{report?.matching.length ? report.matching.map((item) => <button key={item.estado}><span className="purple"><UserCheck /></span><div><strong>{item.estado}</strong><small>{item.total} interacciones</small></div></button>) : <p>Sin interacciones registradas todavía.</p>}<div className="card-heading"><div><h3>5. Exportación</h3><p>Descarga CSV generada desde datos cloud.</p></div></div></article>
         </section>
         </>}
-        {tab==='employees'&&<section className="admin-table-card"><table><thead><tr><th>Empleado</th><th>Correo</th><th>Departamento</th><th>Rol</th></tr></thead><tbody>{employees.map(employee=><tr key={employee.empleado_id}><td><strong>{employee.nombre} {employee.apellido}</strong><small>{employee.puesto}</small></td><td>{employee.email}</td><td>{employee.departamento}</td><td><select value={employee.rol} onChange={(event)=>void changeRole(employee.empleado_id,event.target.value as Employee['rol'])}><option value="EMPLEADO">Empleado</option><option value="LIDER">Líder</option><option value="ADMIN_RRHH">Admin. RR. HH.</option></select></td></tr>)}</tbody></table></section>}
+        {tab==='employees'&&<section className="admin-table-card"><table><thead><tr><th>Empleado</th><th>Correo</th><th>Departamento</th><th>Rol</th></tr></thead><tbody>{employees.map(employee=><tr key={employee.empleado_id}><td><strong>{employee.nombre} {employee.apellido}</strong><small>{employee.puesto}</small></td><td>{employee.email}</td><td>{employee.departamento}</td><td><select value={employee.rol} onChange={(event)=>void changeRole(employee.empleado_id,event.target.value as Employee['rol'])}><option value="EMPLEADO">Empleado</option><option value="ADMIN_RRHH">Admin. RR. HH.</option></select></td></tr>)}</tbody></table></section>}
         {tab==='communications'&&<form className="official-compose" onSubmit={publishOfficial}><label>Contenido del comunicado<textarea value={officialText} onChange={(event)=>setOfficialText(event.target.value)} maxLength={280} placeholder="Escribe el comunicado oficial..."/></label><div><span>{officialText.length}/280 caracteres</span><button className="primary-button" disabled={loading||!officialText.trim()}><Megaphone/> Publicar comunicado</button></div></form>}
       </div>
     </main>
