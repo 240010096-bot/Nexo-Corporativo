@@ -20,7 +20,7 @@ Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe le
 | `src/app/social/LoginScreen.tsx` | Registro, login y recuperación de contraseña |
 | `src/app/auth/AuthContext.tsx` | Sesión, perfil autenticado y cierre de sesión |
 | `src/app/auth/ProtectedRoute.tsx` | Protección de `/app` y `/admin` por sesión y rol |
-| `src/app/social/EmployeeScreen.tsx` | Feed, perfil, matching, conexiones y chat |
+| `src/app/social/EmployeeScreen.tsx` | Feed social, comentarios, reacciones, notificaciones, perfil, matching, conexiones y chat |
 | `src/app/social/AdminScreen.tsx` | Dashboard, empleados, roles, comunicados y CSV |
 | `server/api.mjs` | API autenticada y acceso PostgreSQL Read-Write |
 | `server/security.mjs` | Bearer token, RBAC, CORS, cabeceras y bloqueo de rutas internas |
@@ -64,6 +64,11 @@ Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe le
 | `PATCH /api/profile` | Sesión | Biografía, visibilidad e intereses propios |
 | `GET /api/feed` | Sesión | Publicaciones corporativas reales |
 | `POST /api/posts` | Sesión | Publicación propia; oficial solo para RR. HH. |
+| `PATCH/DELETE /api/posts/:id` | Propietario o admin | Editar o eliminar publicaciones |
+| `GET/POST /api/posts/:id/comments` | Sesión | Consultar, comentar y responder |
+| `DELETE /api/comments/:id` | Propietario o admin | Eliminar comentarios |
+| `POST /api/reactions` | Sesión | Crear, cambiar o quitar una reacción |
+| `GET/PATCH /api/notifications` | Sesión | Consultar y marcar notificaciones como leídas |
 | `GET /api/discover` | Sesión | Perfiles visibles no evaluados |
 | `POST /api/matches` | Sesión | Like o rechazo emitido por el usuario actual |
 | `GET /api/connections` | Sesión | Matches confirmados y salas asociadas |
@@ -72,6 +77,7 @@ Documento vivo para integrantes y agentes que modifiquen el repositorio. Debe le
 | `GET /api/interests` | Sesión | Catálogo y selección del perfil propio |
 | `GET /api/reports/dashboard` | `ADMIN_RRHH` | Indicadores, históricos y datos para CSV |
 | `GET /api/admin/employees` | `ADMIN_RRHH` | Usuarios, perfiles y roles |
+| `GET /api/admin/comments` | `ADMIN_RRHH` | Moderación de comentarios |
 | `PATCH /api/admin/employees` | `ADMIN_RRHH` | Cambio controlado de rol de aplicación |
 | `DELETE /api/admin/posts/:id` | `ADMIN_RRHH` | Eliminación administrativa de publicación |
 
@@ -154,7 +160,7 @@ erDiagram
 
 ## Estado de implementación
 
-La autenticación, feed, publicaciones, perfil, intereses, descubrimiento, matching, conexiones, chat, dashboard, administración de roles, comunicados y exportación están conectados con Supabase/PostgreSQL. No deben introducirse datos estáticos para reemplazar respuestas de la base de datos.
+La autenticación, feed, multimedia, comentarios, respuestas, reacciones, notificaciones, perfil profesional, intereses, descubrimiento, matching, conexiones, chat, dashboard, moderación, administración de roles, comunicados fijados y exportación están conectados con Supabase/PostgreSQL. No deben introducirse datos estáticos para reemplazar respuestas de la base de datos.
 
 ## Skills activas
 
