@@ -12,8 +12,9 @@ type DashboardReport = {
   matching: Array<{ estado: string; total: number }>;
   generatedAt: string;
 };
-type AdminTab = 'reports' | 'employees' | 'communications';
+type AdminTab = 'reports' | 'employees' | 'communications' | 'moderation';
 type Employee = { empleado_id:string; nombre:string; apellido:string; email:string; puesto:string; rol:'EMPLEADO'|'ADMIN_RRHH'; departamento:string; estado:string };
+type AdminComment = { comentario_id:number; contenido:string; creado_en:string; publicacion_id:number; publicacion:string; autor:string };
 
 export function AdminScreen() {
   const { profile, session } = useAuth();
@@ -22,7 +23,9 @@ export function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<AdminTab>('reports');
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [comments, setComments] = useState<AdminComment[]>([]);
   const [officialText, setOfficialText] = useState('');
+  const [pinOfficial, setPinOfficial] = useState(true);
   const [notice, setNotice] = useState('');
   const displayName = profile ? `${profile.nombre} ${profile.apellido}`.trim() : 'Administrador';
   const initials = displayName.split(' ').map((value) => value[0]).join('').slice(0, 2).toUpperCase();
@@ -31,6 +34,7 @@ export function AdminScreen() {
     const response = await fetch('/api/admin/employees', { headers: authHeaders }); const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'No fue posible consultar empleados.'); setEmployees(body.employees);
   }, [authHeaders]);
+  const loadComments = useCallback(async () => { const response=await fetch('/api/admin/comments',{headers:authHeaders});const body=await response.json();if(!response.ok)throw new Error(body.error||'No fue posible consultar comentarios.');setComments(body.comments) },[authHeaders]);
 
   useEffect(() => {
     if (!session?.access_token) return;
@@ -50,6 +54,7 @@ export function AdminScreen() {
     return () => controller.abort();
   }, [session?.access_token]);
   useEffect(() => { if (tab === 'employees') void loadEmployees().catch((reason) => setError(reason.message)); }, [tab, loadEmployees]);
+  useEffect(() => { if (tab === 'moderation') void loadComments().catch((reason) => setError(reason.message)); }, [tab, loadComments]);
 
   const changeRole = async (employeeId:string, role:Employee['rol']) => {
     setError(''); const response = await fetch('/api/admin/employees', { method:'PATCH', headers:authHeaders, body:JSON.stringify({ employeeId, role }) });
@@ -58,9 +63,10 @@ export function AdminScreen() {
   };
   const publishOfficial = async (event:FormEvent) => {
     event.preventDefault(); if (!officialText.trim()) return; setLoading(true); setError('');
-    try { const response=await fetch('/api/posts',{method:'POST',headers:authHeaders,body:JSON.stringify({content:officialText,official:true})}); const body=await response.json(); if(!response.ok)throw new Error(body.error||'No fue posible publicar.'); setOfficialText('');setNotice('Comunicado oficial publicado en el feed.'); }
+    try { const response=await fetch('/api/posts',{method:'POST',headers:authHeaders,body:JSON.stringify({content:officialText,official:true,pinned:pinOfficial})}); const body=await response.json(); if(!response.ok)throw new Error(body.error||'No fue posible publicar.'); setOfficialText('');setNotice('Comunicado oficial publicado en el feed.'); }
     catch(reason){setError((reason as Error).message)} finally{setLoading(false)}
   };
+  const deleteComment=async(commentId:number)=>{if(!window.confirm('¿Eliminar este comentario?'))return;const response=await fetch(`/api/comments/${commentId}`,{method:'DELETE',headers:authHeaders});const body=await response.json();if(!response.ok)return setError(body.error||'No fue posible eliminarlo.');setNotice('Comentario eliminado.');await loadComments()};
 
   const maxDepartment = useMemo(() => Math.max(1, ...(report?.departments.map((item) => item.empleados) || [1])), [report]);
   const maxWeekly = useMemo(() => Math.max(1, ...(report?.weekly.map((item) => item.publicaciones) || [1])), [report]);
@@ -102,7 +108,7 @@ export function AdminScreen() {
         <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}><LayoutDashboard /> Reportes</button>
         <button className={tab==='employees'?'active':''} onClick={()=>setTab('employees')}><UsersRound /> Empleados y roles</button>
         <button className={tab==='communications'?'active':''} onClick={()=>setTab('communications')}><Megaphone /> Comunicados</button>
-        <button onClick={()=>setTab('reports')}><MessageSquare /> Publicaciones</button>
+        <button className={tab==='moderation'?'active':''} onClick={()=>setTab('moderation')}><MessageSquare /> Moderación</button>
         <button onClick={()=>setTab('reports')}><BarChart3 /> Analítica</button>
       </nav>
       <small className="nav-label">ADMINISTRACIÓN</small>
@@ -113,7 +119,7 @@ export function AdminScreen() {
     <main className="admin-main">
       <header className="admin-top"><div className="admin-search"><Search /><input readOnly value="Datos en tiempo real desde Supabase" /></div><div><button className="icon-button"><Bell /></button><span>{report ? `Actualizado ${new Date(report.generatedAt).toLocaleString()}` : 'Consultando…'}</span></div></header>
       <div className="admin-content">
-        <div className="admin-heading"><div><span className="eyebrow">PANEL CORPORATIVO EN LA NUBE</span><h1>{tab==='reports'?`Bienvenido, ${displayName}`:tab==='employees'?'Empleados y roles':'Nuevo comunicado'}</h1><p>{tab==='reports'?'Los indicadores se consultan desde PostgreSQL mediante la API autenticada.':tab==='employees'?'Administra los roles funcionales de la aplicación.':'Publica información oficial visible para toda la empresa.'}</p></div>{tab==='reports'&&<button className="primary-button" onClick={exportReport} disabled={!report}><Download /> Exportar CSV</button>}</div>
+        <div className="admin-heading"><div><span className="eyebrow">PANEL CORPORATIVO EN LA NUBE</span><h1>{tab==='reports'?`Bienvenido, ${displayName}`:tab==='employees'?'Empleados y roles':tab==='moderation'?'Moderación de comentarios':'Nuevo comunicado'}</h1><p>{tab==='reports'?'Los indicadores se consultan desde PostgreSQL mediante la API autenticada.':tab==='employees'?'Administra los roles funcionales de la aplicación.':tab==='moderation'?'Revisa y elimina comentarios que incumplan las reglas.':'Publica información oficial visible para toda la empresa.'}</p></div>{tab==='reports'&&<button className="primary-button" onClick={exportReport} disabled={!report}><Download /> Exportar CSV</button>}</div>
         {loading && <div className="success-toast">Consultando reportes en Supabase…</div>}
         {notice && <div className="success-toast">{notice}</div>}
         {error && <div className="form-error" role="alert">{error}</div>}
@@ -131,7 +137,8 @@ export function AdminScreen() {
         </section>
         </>}
         {tab==='employees'&&<section className="admin-table-card"><table><thead><tr><th>Empleado</th><th>Correo</th><th>Departamento</th><th>Rol</th></tr></thead><tbody>{employees.map(employee=><tr key={employee.empleado_id}><td><strong>{employee.nombre} {employee.apellido}</strong><small>{employee.puesto}</small></td><td>{employee.email}</td><td>{employee.departamento}</td><td><select value={employee.rol} onChange={(event)=>void changeRole(employee.empleado_id,event.target.value as Employee['rol'])}><option value="EMPLEADO">Empleado</option><option value="ADMIN_RRHH">Admin. RR. HH.</option></select></td></tr>)}</tbody></table></section>}
-        {tab==='communications'&&<form className="official-compose" onSubmit={publishOfficial}><label>Contenido del comunicado<textarea value={officialText} onChange={(event)=>setOfficialText(event.target.value)} maxLength={280} placeholder="Escribe el comunicado oficial..."/></label><div><span>{officialText.length}/280 caracteres</span><button className="primary-button" disabled={loading||!officialText.trim()}><Megaphone/> Publicar comunicado</button></div></form>}
+        {tab==='communications'&&<form className="official-compose" onSubmit={publishOfficial}><label>Contenido del comunicado<textarea value={officialText} onChange={(event)=>setOfficialText(event.target.value)} maxLength={280} placeholder="Escribe el comunicado oficial..."/></label><label className="pin-option"><input type="checkbox" checked={pinOfficial} onChange={event=>setPinOfficial(event.target.checked)}/> Fijar el comunicado en la parte superior del feed</label><div><span>{officialText.length}/280 caracteres</span><button className="primary-button" disabled={loading||!officialText.trim()}><Megaphone/> Publicar comunicado</button></div></form>}
+        {tab==='moderation'&&<section className="admin-table-card"><table><thead><tr><th>Autor</th><th>Comentario</th><th>Publicación</th><th>Acción</th></tr></thead><tbody>{comments.map(comment=><tr key={comment.comentario_id}><td>{comment.autor}</td><td>{comment.contenido}<small>{new Date(comment.creado_en).toLocaleString('es-MX')}</small></td><td>{comment.publicacion}</td><td><button className="moderation-delete" onClick={()=>void deleteComment(comment.comentario_id)}>Eliminar</button></td></tr>)}</tbody></table></section>}
       </div>
     </main>
   </div>;
