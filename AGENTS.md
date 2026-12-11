@@ -120,19 +120,128 @@ erDiagram
   EMPLEADOS ||--o{ MENSAJES : envia
   EMPLEADOS ||--o{ PUBLICACIONES : crea
   PUBLICACIONES ||--o{ PUBLICACIONES_MEDIA : adjunta
+  PUBLICACIONES ||--o{ COMENTARIOS_PUBLICACION : recibe
+  EMPLEADOS ||--o{ COMENTARIOS_PUBLICACION : escribe
+  COMENTARIOS_PUBLICACION o|--o{ COMENTARIOS_PUBLICACION : responde
+  PUBLICACIONES ||--o{ REACCIONES_PUBLICACION : recibe
+  EMPLEADOS ||--o{ REACCIONES_PUBLICACION : realiza
+  EMPLEADOS ||--o{ NOTIFICACIONES : recibe
+  EMPLEADOS o|--o{ NOTIFICACIONES : origina
+  PUBLICACIONES o|--o{ NOTIFICACIONES : referencia
+  COMENTARIOS_PUBLICACION o|--o{ NOTIFICACIONES : referencia
 
-  USUARIOS_AUTH { uuid usuario_id PK varchar email UK estado_cuenta_enum estado }
-  DEPARTAMENTOS { bigint departamento_id PK varchar nombre UK varchar codigo_area UK }
-  EMPLEADOS { uuid empleado_id PK,FK bigint departamento_id FK varchar nombre varchar apellido varchar puesto tipo_empleado_enum rol }
-  PERFILES_MATCHING { bigint perfil_id PK uuid empleado_id FK,UK text biografia boolean visibilidad_matching int max_distancia_interes_km }
-  INTERESES { int interes_id PK varchar nombre UK varchar categoria }
-  PERFIL_INTERESES { bigint perfil_id PK,FK int interes_id PK,FK int nivel_afinidad }
-  INTERACCIONES_MATCHING { bigint interaccion_id PK uuid emisor_id FK uuid receptor_id FK boolean es_like estado_interaccion_enum estado }
-  PUBLICACIONES { bigint publicacion_id PK uuid autor_id FK tipo_publicacion_enum tipo_publicacion text contenido boolean es_oficial }
-  PUBLICACIONES_MEDIA { bigint media_id PK bigint publicacion_id FK text url_archivo tipo_medio_enum tipo_medio }
-  SALAS_CHAT { bigint sala_id PK bigint interaccion_id FK,UK boolean es_grupo }
-  MENSAJES { bigint mensaje_id PK bigint sala_id FK uuid emisor_id FK text contenido boolean leido }
+  USUARIOS_AUTH {
+    uuid usuario_id PK
+    varchar email UK
+    estado_cuenta_enum estado
+    timestamptz ultimo_inicio_sesion
+  }
+  DEPARTAMENTOS {
+    bigint departamento_id PK
+    varchar nombre UK
+    varchar codigo_area UK
+    timestamptz creado_en
+  }
+  EMPLEADOS {
+    uuid empleado_id PK,FK
+    bigint departamento_id FK
+    varchar nombre
+    varchar apellido
+    varchar puesto
+    tipo_empleado_enum rol
+  }
+  PERFILES_MATCHING {
+    bigint perfil_id PK
+    uuid empleado_id FK,UK
+    text biografia
+    boolean visibilidad_matching
+    text foto_url
+    text_array habilidades
+    varchar ubicacion
+    varchar modalidad_trabajo
+    date fecha_ingreso
+    varchar contacto_corporativo
+  }
+  INTERESES {
+    int interes_id PK
+    varchar nombre UK
+    varchar categoria
+  }
+  PERFIL_INTERESES {
+    bigint perfil_id PK,FK
+    int interes_id PK,FK
+    int nivel_afinidad
+  }
+  INTERACCIONES_MATCHING {
+    bigint interaccion_id PK
+    uuid emisor_id FK
+    uuid receptor_id FK
+    boolean es_like
+    estado_interaccion_enum estado
+  }
+  PUBLICACIONES {
+    bigint publicacion_id PK
+    uuid autor_id FK
+    tipo_publicacion_enum tipo_publicacion
+    text contenido
+    boolean es_oficial
+    boolean fijada
+    timestamptz editado_en
+  }
+  PUBLICACIONES_MEDIA {
+    bigint media_id PK
+    bigint publicacion_id FK
+    text url_archivo
+    tipo_medio_enum tipo_medio
+    int orden
+  }
+  COMENTARIOS_PUBLICACION {
+    bigint comentario_id PK
+    bigint publicacion_id FK
+    uuid autor_id FK
+    bigint comentario_padre_id FK
+    varchar contenido
+    timestamptz creado_en
+  }
+  REACCIONES_PUBLICACION {
+    bigint publicacion_id PK,FK
+    uuid empleado_id PK,FK
+    varchar tipo
+    timestamptz creado_en
+  }
+  NOTIFICACIONES {
+    bigint notificacion_id PK
+    uuid destinatario_id FK
+    uuid actor_id FK
+    varchar tipo
+    bigint publicacion_id FK
+    bigint comentario_id FK
+    varchar texto
+    boolean leida
+  }
+  SALAS_CHAT {
+    bigint sala_id PK
+    bigint interaccion_id FK,UK
+    boolean es_grupo
+    varchar nombre_grupo
+  }
+  MENSAJES {
+    bigint mensaje_id PK
+    bigint sala_id FK
+    uuid emisor_id FK
+    text contenido
+    boolean leido
+  }
+  NEXO_AUTH_ERRORS {
+    bigint error_id PK
+    uuid usuario_id
+    text email
+    text detalle
+    timestamptz creado_en
+  }
 ```
+
+`NEXO_AUTH_ERRORS` se mantiene sin llave foránea porque también debe registrar fallas ocurridas antes de que el usuario público pueda crearse. Los objetos de `storage` pertenecen al subsistema administrado por Supabase y no forman parte del modelo relacional `public` mostrado aquí.
 
 ## Scripts de base de datos
 
@@ -146,6 +255,10 @@ erDiagram
 | `06_cloud_features_seed_and_rls.sql` | Match recíproco, comunicados, RLS social y semillas |
 | `07_business_rule_tests.sql` | Pruebas SQL transaccionales |
 | `08_functional_api_policies.sql` | Políticas del rol técnico para módulos funcionales |
+| `09_profile_media_and_account.sql` | Fotografía, multimedia, Storage y eliminación de cuenta |
+| `10_remove_leader_role.sql` | Normalización de roles a `EMPLEADO` y `ADMIN_RRHH` |
+| `11_social_interactions_and_profile.sql` | Comentarios, respuestas, reacciones, notificaciones y perfil profesional |
+| `12_department_management.sql` | Permisos para administrar departamentos desde RR. HH. |
 
 ## Reportes y flujos evaluables
 
