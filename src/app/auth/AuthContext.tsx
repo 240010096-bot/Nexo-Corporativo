@@ -11,6 +11,11 @@ export type EmployeeProfile = {
   rol: AppRole;
   departamento_id: number;
   foto_url: string | null;
+  habilidades: string[];
+  ubicacion: string | null;
+  modalidad_trabajo: 'PRESENCIAL' | 'HIBRIDO' | 'REMOTO' | null;
+  fecha_ingreso: string | null;
+  contacto_corporativo: string | null;
 };
 
 type AuthContextValue = {
