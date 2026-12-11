@@ -124,6 +124,10 @@ Controles principales:
 
 - `PATCH /api/profile` modifica exclusivamente el perfil autenticado.
 - `POST /api/posts` asigna automáticamente el autor autenticado.
+- `PATCH/DELETE /api/posts/:id` comprueba propiedad o privilegio administrativo.
+- Comentarios y reacciones asignan el UUID de la sesión; no aceptan un autor enviado por el navegador.
+- Las notificaciones se filtran siempre por el destinatario autenticado.
+- La moderación de comentarios y los comunicados fijados requieren `ADMIN_RRHH`.
 - `POST /api/matches` asigna automáticamente el emisor autenticado y rechaza el perfil propio.
 - `GET /api/connections` devuelve únicamente matches donde participa el usuario.
 - Las rutas `/api/messages` verifican que el usuario pertenezca a la sala y que la interacción esté en `MATCH`.
