@@ -27,6 +27,11 @@ Nexo Corporativo busca mejorar la integración y comunicación interna conectand
 - **RN-11. Comunicados:** el trigger `validate_nexo_publication` permite marcar contenido oficial únicamente a `ADMIN_RRHH`.
 - **RN-12. Intereses:** un perfil no repite interés y la afinidad se encuentra entre 1 y 5.
 - **RN-13. Visibilidad:** solo perfiles visibles, el propietario o un administrador pueden consultar matching.
+- **RN-14. Publicaciones propias:** un empleado solo puede editar o eliminar publicaciones creadas por él; RR. HH. puede moderarlas.
+- **RN-15. Reacción única:** cada empleado mantiene como máximo una reacción por publicación y puede cambiarla o retirarla.
+- **RN-16. Comentarios:** los comentarios admiten una respuesta asociada y solo su autor o RR. HH. puede eliminarlos.
+- **RN-17. Comunicados fijados:** únicamente `ADMIN_RRHH` puede crear y fijar contenido oficial.
+- **RN-18. Notificaciones privadas:** cada empleado consulta y marca como leídas únicamente sus notificaciones.
 - **RN-14. Auditoría:** las fallas de aprovisionamiento se registran sin contraseñas ni tokens.
 - **RN-15. Mínimo privilegio:** la aplicación usa `nexo_app_user`, nunca `postgres`, `nexo_dba` o `nexo_auditor`.
 
