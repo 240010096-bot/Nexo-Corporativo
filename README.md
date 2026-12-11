@@ -40,7 +40,7 @@ La versión actual incluye:
 
 ## Integrantes
 
-Completar antes de la entrega:
+Nombre - Matrícula
 
 - Viviana Tirado Mejia - 240010096
 - Naylea Lara Sánchez - 240010104
