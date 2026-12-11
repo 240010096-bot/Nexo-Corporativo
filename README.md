@@ -15,6 +15,9 @@ La versión actual incluye:
 - Registro, confirmación de correo, inicio de sesión, cierre de sesión y recuperación de contraseña mediante Supabase Auth.
 - Aprovisionamiento automático del empleado, perfil de matching y rol inicial `EMPLEADO`.
 - Feed corporativo y creación de publicaciones persistentes.
+- Comentarios con respuestas, cuatro reacciones, edición y eliminación de publicaciones propias.
+- Notificaciones persistentes para actividad social, mensajes, matches y comunicados.
+- Comunicados oficiales fijados y perfil profesional con habilidades, ubicación, modalidad, ingreso y contacto.
 - Perfil editable con biografía, visibilidad e intereses.
 - Descubrimiento de empleados registrados y registro de interés o rechazo.
 - Creación automática de un `MATCH` y una sala cuando dos empleados se aceptan.
@@ -111,6 +114,7 @@ Scripts auxiliares:
 - `database/07_business_rule_tests.sql`: pruebas transaccionales de reglas de negocio.
 - `database/09_profile_media_and_account.sql`: fotografías, archivos multimedia y eliminación de cuentas.
 - `database/10_remove_leader_role.sql`: convierte líderes existentes en empleados y deja únicamente los roles funcionales `EMPLEADO` y `ADMIN_RRHH`.
+- `database/11_social_interactions_and_profile.sql`: comentarios, reacciones, notificaciones, comunicados fijados y perfil profesional ampliado.
 
 Las contraseñas de `nexo_auditor`, `nexo_app_user` y `nexo_dba` se asignan de manera privada y nunca se guardan en GitHub.
 
