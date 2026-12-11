@@ -108,7 +108,8 @@ async function authenticatedProfile(request) {
   if (!user?.id) return null;
   const result = await pool.query(
     `select e.empleado_id, e.nombre, e.apellido, e.puesto, e.rol, e.departamento_id,
-       pm.foto_url
+       pm.foto_url, pm.habilidades, pm.ubicacion, pm.modalidad_trabajo,
+       pm.fecha_ingreso, pm.contacto_corporativo
        from public.empleados e
        left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
        where e.empleado_id = $1 limit 1`,
@@ -154,13 +155,16 @@ const server = http.createServer(async (request, response) => {
       const profile = await authenticatedProfile(request);
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const result = await pool.query(`select p.publicacion_id, p.contenido, p.tipo_publicacion,
-        p.es_oficial, p.creado_en, e.empleado_id as autor_id,
+        p.es_oficial, p.fijada, p.creado_en, p.editado_en, e.empleado_id as autor_id,
         concat(e.nombre, ' ', e.apellido) as autor, e.puesto, e.rol, pm.foto_url,
+        (select count(*)::int from public.comentarios_publicacion c where c.publicacion_id=p.publicacion_id) as comentarios_total,
+        (select count(*)::int from public.reacciones_publicacion r where r.publicacion_id=p.publicacion_id) as reacciones_total,
+        (select r.tipo from public.reacciones_publicacion r where r.publicacion_id=p.publicacion_id and r.empleado_id=$1) as mi_reaccion,
         coalesce((select json_agg(json_build_object('url',m.url_archivo,'type',m.tipo_medio) order by m.orden)
           from public.publicaciones_media m where m.publicacion_id=p.publicacion_id), '[]'::json) as media
         from public.publicaciones p join public.empleados e on e.empleado_id = p.autor_id
         left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
-        order by p.creado_en desc limit 50`);
+        order by p.fijada desc, p.creado_en desc limit 50`, [profile.empleado_id]);
       return json(response, 200, { posts: result.rows });
     }
 
@@ -170,6 +174,7 @@ const server = http.createServer(async (request, response) => {
       const body = await readJson(request);
       const content = cleanText(body.content, 280);
       const official = body.official === true;
+      const pinned = official && body.pinned === true;
       const media = Array.isArray(body.media) ? body.media.slice(0, 4).map((item) => ({
         url: cleanText(item?.url, 1000),
         type: item?.type === 'VIDEO' ? 'VIDEO' : 'IMAGEN',
@@ -184,15 +189,20 @@ const server = http.createServer(async (request, response) => {
         await client.query('begin');
         await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [profile.empleado_id]);
         const result = await client.query(`insert into public.publicaciones
-          (autor_id, tipo_publicacion, contenido, es_oficial)
-          values ($1, $2, $3, $4)
-          returning publicacion_id, contenido, tipo_publicacion, es_oficial, creado_en`,
-          [profile.empleado_id, official ? 'COMUNICADO_OFICIAL' : 'POST_EMPLEADO', content, official]);
+          (autor_id, tipo_publicacion, contenido, es_oficial, fijada)
+          values ($1, $2, $3, $4, $5)
+          returning publicacion_id, contenido, tipo_publicacion, es_oficial, fijada, creado_en`,
+          [profile.empleado_id, official ? 'COMUNICADO_OFICIAL' : 'POST_EMPLEADO', content, official, pinned]);
         if (media.length) {
           await client.query(`insert into public.publicaciones_media(publicacion_id,url_archivo,tipo_medio,orden)
             select $1, x.url, x.type::public.tipo_medio_enum, x.ord
             from jsonb_to_recordset($2::jsonb) as x(url text,type text,ord int)`,
           [result.rows[0].publicacion_id, JSON.stringify(media.map((item, index) => ({ ...item, ord: index + 1 })))]);
+        }
+        if (official) {
+          await client.query(`insert into public.notificaciones(destinatario_id,actor_id,tipo,publicacion_id,texto)
+            select empleado_id,$1,'COMUNICADO',$2,'Recursos Humanos publicó un nuevo comunicado.'
+            from public.empleados where empleado_id<>$1`, [profile.empleado_id, result.rows[0].publicacion_id]);
         }
         await client.query('commit');
         return json(response, 201, { post: result.rows[0] });
@@ -200,11 +210,133 @@ const server = http.createServer(async (request, response) => {
       finally { client.release(); }
     }
 
+    const postRoute = /^\/api\/posts\/(\d+)$/.exec(pathname);
+    if (postRoute && request.method === 'PATCH') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const postId = Number(postRoute[1]);
+      const body = await readJson(request);
+      const content = cleanText(body.content, 280);
+      if (!content) return json(response, 400, { error: 'La publicación no puede quedar vacía.' });
+      const result = await pool.query(`update public.publicaciones set contenido=$3, editado_en=now(),
+        fijada=case when $4 then coalesce($5,fijada) else fijada end
+        where publicacion_id=$1 and (autor_id=$2 or $4)
+        returning publicacion_id,contenido,editado_en,fijada`,
+      [postId, profile.empleado_id, content, canAccessAdmin(profile.rol), typeof body.pinned === 'boolean' ? body.pinned : null]);
+      if (!result.rowCount) return json(response, 403, { error: 'No puedes editar esta publicación.' });
+      return json(response, 200, { post: result.rows[0] });
+    }
+
+    if (postRoute && request.method === 'DELETE') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const postId = Number(postRoute[1]);
+      const allowed = await pool.query('select autor_id from public.publicaciones where publicacion_id=$1', [postId]);
+      if (!allowed.rowCount) return json(response, 404, { error: 'Publicación no encontrada.' });
+      if (allowed.rows[0].autor_id !== profile.empleado_id && !canAccessAdmin(profile.rol)) return json(response, 403, { error: 'No puedes eliminar esta publicación.' });
+      const files = await pool.query('select url_archivo from public.publicaciones_media where publicacion_id=$1', [postId]);
+      await pool.query('delete from public.publicaciones where publicacion_id=$1', [postId]);
+      if (supabaseAdmin && files.rowCount) {
+        const paths = files.rows.map(({ url_archivo }) => String(url_archivo).split('/nexo-media/')[1]).filter(Boolean).map(decodeURIComponent);
+        if (paths.length) await supabaseAdmin.storage.from('nexo-media').remove(paths);
+      }
+      return json(response, 200, { ok: true });
+    }
+
+    const commentsRoute = /^\/api\/posts\/(\d+)\/comments$/.exec(pathname);
+    if (commentsRoute && request.method === 'GET') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const result = await pool.query(`select c.comentario_id,c.publicacion_id,c.comentario_padre_id,c.contenido,
+        c.creado_en,c.editado_en,c.autor_id,concat(e.nombre,' ',e.apellido) as autor,pm.foto_url
+        from public.comentarios_publicacion c join public.empleados e on e.empleado_id=c.autor_id
+        left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
+        where c.publicacion_id=$1 order by c.creado_en asc limit 200`, [Number(commentsRoute[1])]);
+      return json(response, 200, { comments: result.rows });
+    }
+
+    if (commentsRoute && request.method === 'POST') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const postId = Number(commentsRoute[1]);
+      const body = await readJson(request);
+      const content = cleanText(body.content, 500);
+      const parentId = body.parentId != null && Number.isInteger(Number(body.parentId)) ? Number(body.parentId) : null;
+      if (!content) return json(response, 400, { error: 'Escribe un comentario.' });
+      const target = parentId
+        ? await pool.query(`select c.autor_id,p.autor_id as post_author from public.comentarios_publicacion c
+            join public.publicaciones p on p.publicacion_id=c.publicacion_id where c.comentario_id=$1 and c.publicacion_id=$2`, [parentId, postId])
+        : await pool.query('select autor_id,autor_id as post_author from public.publicaciones where publicacion_id=$1', [postId]);
+      if (!target.rowCount) return json(response, 404, { error: 'Publicación o comentario no encontrado.' });
+      const result = await pool.query(`insert into public.comentarios_publicacion(publicacion_id,autor_id,comentario_padre_id,contenido)
+        values($1,$2,$3,$4) returning comentario_id,publicacion_id,comentario_padre_id,contenido,creado_en,autor_id`,
+      [postId, profile.empleado_id, parentId, content]);
+      const recipient = parentId ? target.rows[0].autor_id : target.rows[0].post_author;
+      if (recipient !== profile.empleado_id) await pool.query(`insert into public.notificaciones
+        (destinatario_id,actor_id,tipo,publicacion_id,comentario_id,texto) values($1,$2,$3,$4,$5,$6)`,
+      [recipient, profile.empleado_id, parentId ? 'RESPUESTA' : 'COMENTARIO', postId, result.rows[0].comentario_id,
+        parentId ? `${profile.nombre} respondió tu comentario.` : `${profile.nombre} comentó tu publicación.`]);
+      return json(response, 201, { comment: result.rows[0] });
+    }
+
+    const commentRoute = /^\/api\/comments\/(\d+)$/.exec(pathname);
+    if (commentRoute && request.method === 'DELETE') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const result = await pool.query(`delete from public.comentarios_publicacion where comentario_id=$1
+        and (autor_id=$2 or $3) returning comentario_id`, [Number(commentRoute[1]), profile.empleado_id, canAccessAdmin(profile.rol)]);
+      if (!result.rowCount) return json(response, 403, { error: 'No puedes eliminar este comentario.' });
+      return json(response, 200, { ok: true });
+    }
+
+    if (request.method === 'POST' && pathname === '/api/reactions') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const body = await readJson(request);
+      const postId = Number(body.postId);
+      const type = cleanText(body.type, 20);
+      if (!Number.isInteger(postId)) return json(response, 400, { error: 'Publicación inválida.' });
+      if (!type) {
+        await pool.query('delete from public.reacciones_publicacion where publicacion_id=$1 and empleado_id=$2', [postId, profile.empleado_id]);
+      } else {
+        if (!['ME_GUSTA','CELEBRAR','APOYAR','INTERESANTE'].includes(type)) return json(response, 400, { error: 'Reacción inválida.' });
+        const post = await pool.query('select autor_id from public.publicaciones where publicacion_id=$1', [postId]);
+        if (!post.rowCount) return json(response, 404, { error: 'Publicación no encontrada.' });
+        await pool.query(`insert into public.reacciones_publicacion(publicacion_id,empleado_id,tipo) values($1,$2,$3)
+          on conflict(publicacion_id,empleado_id) do update set tipo=excluded.tipo,creado_en=now()`, [postId, profile.empleado_id, type]);
+        if (post.rows[0].autor_id !== profile.empleado_id) await pool.query(`insert into public.notificaciones
+          (destinatario_id,actor_id,tipo,publicacion_id,texto)
+          select $1,$2,'REACCION',$3,$4 where not exists (select 1 from public.notificaciones
+          where destinatario_id=$1 and actor_id=$2 and publicacion_id=$3 and tipo='REACCION' and creado_en>now()-interval '1 day')`,
+        [post.rows[0].autor_id, profile.empleado_id, postId, `${profile.nombre} reaccionó a tu publicación.`]);
+      }
+      return json(response, 200, { ok: true, reaction: type || null });
+    }
+
+    if (request.method === 'GET' && pathname === '/api/notifications') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      const result = await pool.query(`select n.notificacion_id,n.tipo,n.texto,n.leida,n.creado_en,n.publicacion_id,
+        concat(e.nombre,' ',e.apellido) as actor,pm.foto_url
+        from public.notificaciones n left join public.empleados e on e.empleado_id=n.actor_id
+        left join public.perfiles_matching pm on pm.empleado_id=e.empleado_id
+        where n.destinatario_id=$1 order by n.creado_en desc limit 50`, [profile.empleado_id]);
+      return json(response, 200, { notifications: result.rows });
+    }
+
+    if (request.method === 'PATCH' && pathname === '/api/notifications') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      await pool.query('update public.notificaciones set leida=true where destinatario_id=$1', [profile.empleado_id]);
+      return json(response, 200, { ok: true });
+    }
+
     if (request.method === 'GET' && pathname === '/api/discover') {
       const profile = await authenticatedProfile(request);
       if (!profile) return json(response, 401, { error: 'Sesión inválida o perfil inexistente.' });
       const result = await pool.query(`select e.empleado_id, e.nombre, e.apellido, e.puesto,
         d.nombre as departamento, coalesce(pm.biografia, '') as biografia, pm.foto_url,
+        pm.habilidades,pm.ubicacion,pm.modalidad_trabajo,pm.fecha_ingreso,pm.contacto_corporativo,
         coalesce(array_agg(distinct i.nombre) filter (where i.nombre is not null), '{}') as intereses
         from public.empleados e
         join public.departamentos d on d.departamento_id = e.departamento_id
@@ -213,7 +345,8 @@ const server = http.createServer(async (request, response) => {
         left join public.intereses i on i.interes_id = pi.interes_id
         where e.empleado_id <> $1 and coalesce(pm.visibilidad_matching, true)
           and not exists (select 1 from public.interacciones_matching x where x.emisor_id = $1 and x.receptor_id = e.empleado_id)
-        group by e.empleado_id, d.nombre, pm.biografia, pm.foto_url
+        group by e.empleado_id, d.nombre, pm.biografia, pm.foto_url,pm.habilidades,pm.ubicacion,
+          pm.modalidad_trabajo,pm.fecha_ingreso,pm.contacto_corporativo
         order by e.creado_en desc limit 30`, [profile.empleado_id]);
       return json(response, 200, { people: result.rows });
     }
@@ -229,6 +362,12 @@ const server = http.createServer(async (request, response) => {
         on conflict (emisor_id, receptor_id) do update set es_like = excluded.es_like, estado = excluded.estado
         returning interaccion_id, estado`, [profile.empleado_id, receiverId, body.like === true, body.like === true ? 'PENDIENTE' : 'RECHAZADO']);
       const current = await pool.query('select estado from public.interacciones_matching where interaccion_id = $1', [result.rows[0].interaccion_id]);
+      if (current.rows[0]?.estado === 'MATCH') {
+        await pool.query(`insert into public.notificaciones(destinatario_id,actor_id,tipo,texto)
+          select $1,$2,'MATCH',$3 where not exists (select 1 from public.notificaciones
+          where destinatario_id=$1 and actor_id=$2 and tipo='MATCH' and creado_en>now()-interval '1 day')`,
+        [receiverId, profile.empleado_id, `¡Hiciste match con ${profile.nombre}! Ya pueden conversar.`]);
+      }
       return json(response, 200, { interaction: { ...result.rows[0], estado: current.rows[0]?.estado || result.rows[0].estado } });
     }
 
@@ -275,6 +414,10 @@ const server = http.createServer(async (request, response) => {
       if (!allowed.rowCount) return json(response, 403, { error: 'No perteneces a esta conversación.' });
       const result = await pool.query(`insert into public.mensajes(sala_id,emisor_id,contenido) values($1,$2,$3)
         returning mensaje_id, contenido, enviado_en, emisor_id`, [roomId, profile.empleado_id, content]);
+      await pool.query(`insert into public.notificaciones(destinatario_id,actor_id,tipo,texto)
+        select case when i.emisor_id=$2 then i.receptor_id else i.emisor_id end,$2,'MENSAJE',$3
+        from public.salas_chat s join public.interacciones_matching i on i.interaccion_id=s.interaccion_id
+        where s.sala_id=$1`, [roomId, profile.empleado_id, `${profile.nombre} te envió un mensaje.`]);
       return json(response, 201, { message: result.rows[0] });
     }
 
@@ -284,7 +427,9 @@ const server = http.createServer(async (request, response) => {
       const [catalog, selected, matching] = await Promise.all([
         pool.query('select interes_id, nombre, categoria from public.intereses order by categoria,nombre'),
         pool.query(`select pi.interes_id from public.perfil_intereses pi join public.perfiles_matching pm on pm.perfil_id=pi.perfil_id where pm.empleado_id=$1`, [profile.empleado_id]),
-        pool.query('select biografia, visibilidad_matching, foto_url from public.perfiles_matching where empleado_id=$1', [profile.empleado_id]),
+        pool.query(`select biografia, visibilidad_matching, foto_url, habilidades, ubicacion,
+          modalidad_trabajo, fecha_ingreso, contacto_corporativo
+          from public.perfiles_matching where empleado_id=$1`, [profile.empleado_id]),
       ]);
       return json(response, 200, { interests: catalog.rows, selected: selected.rows.map((x) => x.interes_id), matching: matching.rows[0] });
     }
@@ -295,6 +440,11 @@ const server = http.createServer(async (request, response) => {
       const body = await readJson(request);
       const biography = cleanText(body.biography, 500);
       const photoUrl = body.photoUrl === null ? null : cleanText(body.photoUrl, 1000);
+      const skills = Array.isArray(body.skills) ? [...new Set(body.skills.map((item) => cleanText(item, 50)).filter(Boolean))].slice(0, 12) : [];
+      const location = cleanText(body.location, 120) || null;
+      const workMode = ['PRESENCIAL','HIBRIDO','REMOTO'].includes(body.workMode) ? body.workMode : null;
+      const corporateContact = cleanText(body.corporateContact, 180) || null;
+      const joinDate = /^\d{4}-\d{2}-\d{2}$/.test(body.joinDate || '') ? body.joinDate : null;
       if (photoUrl && (!mediaPublicPrefix || !photoUrl.startsWith(`${mediaPublicPrefix}${profile.empleado_id}/avatar/`))) {
         return json(response, 400, { error: 'La foto de perfil no pertenece a tu cuenta.' });
       }
@@ -303,8 +453,10 @@ const server = http.createServer(async (request, response) => {
       try {
         await client.query('begin');
         const matching = await client.query(`update public.perfiles_matching
-          set biografia=$2, visibilidad_matching=$3, foto_url=coalesce($4,foto_url), actualizado_en=now()
-          where empleado_id=$1 returning perfil_id`, [profile.empleado_id, biography, body.visible !== false, photoUrl]);
+          set biografia=$2, visibilidad_matching=$3, foto_url=coalesce($4,foto_url), habilidades=$5,
+              ubicacion=$6, modalidad_trabajo=$7, fecha_ingreso=$8, contacto_corporativo=$9, actualizado_en=now()
+          where empleado_id=$1 returning perfil_id`, [profile.empleado_id, biography, body.visible !== false,
+            photoUrl, skills, location, workMode, joinDate, corporateContact]);
         const matchingId = matching.rows[0]?.perfil_id;
         if (matchingId) {
           await client.query('delete from public.perfil_intereses where perfil_id=$1', [matchingId]);
@@ -346,6 +498,17 @@ const server = http.createServer(async (request, response) => {
         from public.empleados e join public.departamentos d on d.departamento_id=e.departamento_id
         join public.usuarios_auth u on u.usuario_id=e.empleado_id order by e.creado_en desc`);
       return json(response, 200, { employees: result.rows });
+    }
+
+    if (request.method === 'GET' && pathname === '/api/admin/comments') {
+      const profile = await authenticatedProfile(request);
+      if (!profile) return json(response, 401, { error: 'Sesión inválida.' });
+      if (!canAccessAdmin(profile.rol)) return json(response, 403, { error: 'Acceso reservado a RR. HH.' });
+      const result = await pool.query(`select c.comentario_id,c.contenido,c.creado_en,p.publicacion_id,
+        left(p.contenido,100) as publicacion,concat(e.nombre,' ',e.apellido) as autor
+        from public.comentarios_publicacion c join public.publicaciones p using(publicacion_id)
+        join public.empleados e on e.empleado_id=c.autor_id order by c.creado_en desc limit 100`);
+      return json(response, 200, { comments: result.rows });
     }
 
     if (request.method === 'PATCH' && pathname === '/api/admin/employees') {
