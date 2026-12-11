@@ -40,14 +40,12 @@ La versión actual incluye:
 
 ## Integrantes
 
-Nombre - Matrícula
 
 - Viviana Tirado Mejia - 240010096
 - Naylea Lara Sánchez - 240010104
 - Fany Yaitza Mondragon Prado - 240010107
 - Mary Carmen Camacho Beltran - 240010065
 - José Enrique Rivas Camacho - 240010091
-
 
 
 
