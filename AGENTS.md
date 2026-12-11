@@ -256,9 +256,8 @@ erDiagram
 | `07_business_rule_tests.sql` | Pruebas SQL transaccionales |
 | `08_functional_api_policies.sql` | Políticas del rol técnico para módulos funcionales |
 | `09_profile_media_and_account.sql` | Fotografía, multimedia, Storage y eliminación de cuenta |
-| `10_remove_leader_role.sql` | Normalización de roles a `EMPLEADO` y `ADMIN_RRHH` |
-| `11_social_interactions_and_profile.sql` | Comentarios, respuestas, reacciones, notificaciones y perfil profesional |
-| `12_department_management.sql` | Permisos para administrar departamentos desde RR. HH. |
+| `10_social_interactions_and_profile.sql` | Comentarios, respuestas, reacciones, notificaciones y perfil profesional |
+
 
 ## Reportes y flujos evaluables
 
